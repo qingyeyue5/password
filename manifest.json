@@ -1,0 +1,19 @@
+{
+  "name": "本地密码管理器",
+  "short_name": "密码管理器",
+  "description": "本地加密保存的密码管理器",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#111827",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

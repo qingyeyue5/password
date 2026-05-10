@@ -1,0 +1,2073 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="密码管理器" />
+  <link rel="manifest" href="manifest.json" />
+  <title>本地密码管理器</title>
+
+  <!-- Excel 导入导出 -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- SQLite .db 导入 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+      --line: rgba(255,255,255,.12);
+      --accent: #60a5fa;
+      --danger: #f87171;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --shadow: 0 12px 28px rgba(0,0,0,.28);
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    }
+
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      color: var(--text);
+      background: var(--panel-2);
+      cursor: pointer;
+      min-height: 46px;
+    }
+
+    button:active {
+      transform: scale(.99);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #2563eb, #60a5fa);
+      color: white;
+    }
+
+    button.danger {
+      background: rgba(248, 113, 113, .16);
+      color: #fecaca;
+      border: 1px solid rgba(248,113,113,.35);
+    }
+
+    button.ok {
+      background: rgba(52, 211, 153, .16);
+      color: #bbf7d0;
+      border: 1px solid rgba(52,211,153,.35);
+    }
+
+    button.ghost {
+      background: transparent;
+      border: 1px solid var(--line);
+    }
+
+    button.small {
+      min-height: 36px;
+      padding: 8px 10px;
+      font-size: 13px;
+      border-radius: 11px;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .app {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: linear-gradient(180deg, rgba(15,23,42,.98), rgba(15,23,42,.88));
+      backdrop-filter: blur(10px);
+      padding: 12px 0;
+    }
+
+    .title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: .3px;
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .card {
+      background: rgba(17,24,39,.94);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      margin-top: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .row.wrap {
+      flex-wrap: wrap;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 13px 12px;
+      outline: none;
+    }
+
+    input:focus,
+    textarea:focus {
+      border-color: rgba(96,165,250,.8);
+      box-shadow: 0 0 0 3px rgba(96,165,250,.16);
+    }
+
+    textarea {
+      min-height: 96px;
+      resize: vertical;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .searchbar {
+      display: flex;
+      gap: 10px;
+    }
+
+    .searchbar input {
+      flex: 1;
+    }
+
+    .notice {
+      color: #fde68a;
+      background: rgba(251,191,36,.12);
+      border: 1px solid rgba(251,191,36,.35);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .pattern-area {
+      width: min(82vw, 330px);
+      aspect-ratio: 1 / 1;
+      margin: 12px auto 8px;
+      position: relative;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      cursor: pointer;
+    }
+
+    .pattern-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .pattern-grid {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 24px;
+      z-index: 2;
+      pointer-events: auto;
+    }
+
+    .pattern-dot {
+      width: 56px;
+      height: 56px;
+      min-height: 56px;
+      padding: 0;
+      margin: auto;
+      border-radius: 999px;
+      background: #020617;
+      border: 2px solid rgba(156,163,175,.7);
+      color: transparent;
+      box-shadow: inset 0 0 0 12px rgba(96,165,250,.06);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .pattern-dot.active {
+      border-color: var(--accent);
+      background: rgba(96,165,250,.22);
+      box-shadow: 0 0 0 8px rgba(96,165,250,.14), inset 0 0 0 13px rgba(96,165,250,.25);
+    }
+
+    .pattern-hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .status {
+      min-height: 24px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .status.ok {
+      color: var(--ok);
+    }
+
+    .status.err {
+      color: var(--danger);
+    }
+
+    .list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .item {
+      background: #020617;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    .item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .item-title {
+      font-weight: 700;
+      font-size: 16px;
+      word-break: break-word;
+    }
+
+    .item-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 4px;
+      word-break: break-word;
+    }
+
+    .item-detail {
+      margin-top: 10px;
+      display: none;
+      border-top: 1px dashed var(--line);
+      padding-top: 10px;
+    }
+
+    .item.open .item-detail {
+      display: grid;
+      gap: 8px;
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      gap: 8px;
+      font-size: 14px;
+    }
+
+    .kv b {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .kv span {
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .item-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0,0,0,.62);
+    }
+
+    .modal-mask.show {
+      display: flex;
+    }
+
+    .modal {
+      width: min(92vw, 520px);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+    }
+
+    .modal h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .modal p {
+      color: var(--muted);
+      line-height: 1.55;
+      margin: 8px 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .file-input {
+      display: none;
+    }
+
+    @media (min-width: 680px) {
+      .grid.two {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .actions {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="title">
+        <div>
+          <h1>本地密码管理器</h1>
+          <div class="subtitle">数据保存在当前浏览器 IndexedDB；记录内容使用九宫格图案加密。</div>
+        </div>
+        <button class="ghost small" id="lockBtn">锁定</button>
+      </div>
+    </div>
+
+    <div id="cryptoWarning" class="notice hidden">
+      当前环境不支持 WebCrypto 加密。建议用 HTTPS 页面、PWA、Capacitor/WebView APK 或安卓 Chrome / Edge 打开。
+    </div>
+
+    <section id="unlockCard" class="card">
+      <h2 id="unlockTitle" style="margin:0 0 10px;font-size:18px;">首次设置九宫格图案</h2>
+
+      <div class="pattern-hint" id="patternHint">
+        首次使用：点选或滑动连接至少 4 个点，重复一次确认。
+      </div>
+
+      <div class="pattern-area" id="patternArea" aria-label="九宫格手势密码区域">
+        <svg class="pattern-svg" id="patternSvg"></svg>
+
+        <div class="pattern-grid">
+          <button class="pattern-dot" data-dot="1" aria-label="点1"></button>
+          <button class="pattern-dot" data-dot="2" aria-label="点2"></button>
+          <button class="pattern-dot" data-dot="3" aria-label="点3"></button>
+          <button class="pattern-dot" data-dot="4" aria-label="点4"></button>
+          <button class="pattern-dot" data-dot="5" aria-label="点5"></button>
+          <button class="pattern-dot" data-dot="6" aria-label="点6"></button>
+          <button class="pattern-dot" data-dot="7" aria-label="点7"></button>
+          <button class="pattern-dot" data-dot="8" aria-label="点8"></button>
+          <button class="pattern-dot" data-dot="9" aria-label="点9"></button>
+        </div>
+      </div>
+
+      <div class="row wrap" style="margin-top:10px;">
+        <button class="primary" id="unlockBtn">确认图案</button>
+        <button class="ghost" id="clearPatternBtn">重画</button>
+        <button class="ghost" id="resetBtn">清空本机数据</button>
+      </div>
+
+      <div class="notice" style="margin-top:12px;">
+        请牢记九宫格图案。图案不会保存原文；忘记后无法解密已有数据。建议至少连接 6 个点，不要使用太简单的图案。
+      </div>
+
+      <div id="unlockStatus" class="status"></div>
+    </section>
+
+    <main id="mainApp" class="hidden">
+      <section class="card">
+        <div class="grid two">
+          <div class="field">
+            <label for="name">名称 *</label>
+            <input id="name" placeholder="例如：微信 / 学校邮箱 / 银行卡" />
+          </div>
+
+          <div class="field">
+            <label for="account">账号</label>
+            <input id="account" placeholder="账号 / 用户名" />
+          </div>
+
+          <div class="field">
+            <label for="password">密码</label>
+            <div class="row">
+              <input id="password" type="password" placeholder="密码" />
+              <button class="ghost small" id="togglePassword" type="button">显示</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="phone">手机号</label>
+            <input id="phone" inputmode="tel" placeholder="手机号" />
+          </div>
+
+          <div class="field">
+            <label for="email">邮箱</label>
+            <input id="email" inputmode="email" placeholder="邮箱" />
+          </div>
+
+          <div class="field">
+            <label for="remark">备注</label>
+            <textarea id="remark" placeholder="备注"></textarea>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="primary" id="addBtn">添加</button>
+          <button class="ok" id="updateBtn">修改</button>
+          <button class="danger" id="deleteBtn">删除</button>
+          <button class="ghost" id="clearBtn">清空输入</button>
+        </div>
+
+        <div id="formStatus" class="status"></div>
+      </section>
+
+      <section class="card">
+        <div class="searchbar">
+          <input id="search" placeholder="输入名称关键词搜索，不区分大小写" />
+          <button id="searchBtn">搜索</button>
+        </div>
+
+        <div class="actions">
+          <button id="viewAllBtn">查看所有</button>
+          <button id="importExcelBtn">批量导入 Excel</button>
+          <button id="importDbBtn">导入原 DB</button>
+          <button id="exportExcelBtn">导出 Excel</button>
+          <button id="importCsvBtn">导入 CSV</button>
+          <button id="exportCsvBtn">导出 CSV</button>
+          <button id="exportBackupBtn">导出加密备份</button>
+        </div>
+
+        <input class="file-input" id="excelFile" type="file" accept=".xlsx,.xls" />
+        <input class="file-input" id="dbFile" type="file" accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3,application/x-sqlite3" />
+        <input class="file-input" id="csvFile" type="file" accept=".csv,text/csv" />
+        <input class="file-input" id="backupFile" type="file" accept="application/json,.json" />
+
+        <div class="row wrap" style="margin-top:10px;">
+          <button class="ghost" id="importBackupBtn">导入加密备份</button>
+        </div>
+
+        <div id="listStatus" class="status"></div>
+        <div id="resultList" class="list"></div>
+      </section>
+    </main>
+  </div>
+  <div id="confirmMask" class="modal-mask">
+    <div class="modal">
+      <h2 id="confirmTitle">确认</h2>
+      <p id="confirmText"></p>
+
+      <div class="row" style="justify-content:flex-end;margin-top:14px;">
+        <button class="ghost" id="confirmCancel">取消</button>
+        <button class="danger" id="confirmOk">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const DB_NAME = "local_password_manager_secure";
+      const DB_VERSION = 1;
+      const STORE = "records";
+      const META_STORE = "meta";
+      const ITERATIONS = 250000;
+
+      let db = null;
+      let cryptoKey = null;
+      let unlocked = false;
+
+      let currentPattern = [];
+      let drawingPattern = false;
+      let pendingPattern = null;
+      let lastPatternEndAt = 0;
+
+      const $ = (id) => document.getElementById(id);
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+
+      const fields = [
+        "name",
+        "account",
+        "password",
+        "phone",
+        "email",
+        "remark"
+      ];
+
+      function setStatus(id, text, type = "") {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = text || "";
+        el.className = "status " + type;
+      }
+
+      function uuid() {
+        if (crypto.randomUUID) {
+          return crypto.randomUUID();
+        }
+
+        return String(Date.now()) + Math.random().toString(16).slice(2);
+      }
+
+      function bytesToB64(bytes) {
+        let str = "";
+        const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+
+        for (let i = 0; i < arr.length; i++) {
+          str += String.fromCharCode(arr[i]);
+        }
+
+        return btoa(str);
+      }
+
+      function b64ToBytes(b64) {
+        const str = atob(b64);
+        const out = new Uint8Array(str.length);
+
+        for (let i = 0; i < str.length; i++) {
+          out[i] = str.charCodeAt(i);
+        }
+
+        return out;
+      }
+
+      function randomBytes(n) {
+        const arr = new Uint8Array(n);
+        crypto.getRandomValues(arr);
+        return arr;
+      }
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+
+          req.onupgradeneeded = () => {
+            const database = req.result;
+
+            if (!database.objectStoreNames.contains(STORE)) {
+              database.createObjectStore(STORE, {
+                keyPath: "id"
+              });
+            }
+
+            if (!database.objectStoreNames.contains(META_STORE)) {
+              database.createObjectStore(META_STORE, {
+                keyPath: "key"
+              });
+            }
+          };
+
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function tx(store, mode = "readonly") {
+        return db.transaction(store, mode).objectStore(store);
+      }
+
+      function idbGet(store, key) {
+        return new Promise((resolve, reject) => {
+          const req = tx(store).get(key);
+
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbPut(store, value) {
+        return new Promise((resolve, reject) => {
+          const req = tx(store, "readwrite").put(value);
+
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbDelete(store, key) {
+        return new Promise((resolve, reject) => {
+          const req = tx(store, "readwrite").delete(key);
+
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbClear(store) {
+        return new Promise((resolve, reject) => {
+          const req = tx(store, "readwrite").clear();
+
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbAll(store) {
+        return new Promise((resolve, reject) => {
+          const req = tx(store).getAll();
+
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function deriveKey(password, saltB64) {
+        const salt = b64ToBytes(saltB64);
+
+        const baseKey = await crypto.subtle.importKey(
+          "raw",
+          enc.encode(password),
+          "PBKDF2",
+          false,
+          ["deriveKey"]
+        );
+
+        return crypto.subtle.deriveKey(
+          {
+            name: "PBKDF2",
+            salt: salt,
+            iterations: ITERATIONS,
+            hash: "SHA-256"
+          },
+          baseKey,
+          {
+            name: "AES-GCM",
+            length: 256
+          },
+          false,
+          ["encrypt", "decrypt"]
+        );
+      }
+
+      async function encryptObject(obj) {
+        const iv = randomBytes(12);
+        const plain = enc.encode(JSON.stringify(obj));
+
+        const cipher = await crypto.subtle.encrypt(
+          {
+            name: "AES-GCM",
+            iv: iv
+          },
+          cryptoKey,
+          plain
+        );
+
+        return {
+          iv: bytesToB64(iv),
+          data: bytesToB64(cipher)
+        };
+      }
+
+      async function decryptObject(row) {
+        const iv = b64ToBytes(row.iv);
+        const cipher = b64ToBytes(row.data);
+
+        const plain = await crypto.subtle.decrypt(
+          {
+            name: "AES-GCM",
+            iv: iv
+          },
+          cryptoKey,
+          cipher
+        );
+
+        return JSON.parse(dec.decode(plain));
+      }
+
+      async function setupOrUnlock(secret) {
+        if (!secret) {
+          setStatus("unlockStatus", "请先画九宫格图案", "err");
+          return;
+        }
+
+        try {
+          let meta = await idbGet(META_STORE, "security");
+
+          if (!meta) {
+            const salt = bytesToB64(randomBytes(16));
+            cryptoKey = await deriveKey(secret, salt);
+
+            const iv = randomBytes(12);
+
+            const test = await crypto.subtle.encrypt(
+              {
+                name: "AES-GCM",
+                iv: iv
+              },
+              cryptoKey,
+              enc.encode("verified")
+            );
+
+            meta = {
+              key: "security",
+              authType: "pattern",
+              salt: salt,
+              verifierIv: bytesToB64(iv),
+              verifierData: bytesToB64(test),
+              createdAt: new Date().toISOString()
+            };
+
+            await idbPut(META_STORE, meta);
+
+            unlocked = true;
+            $("unlockCard").classList.add("hidden");
+            $("mainApp").classList.remove("hidden");
+            setStatus("formStatus", "已初始化并解锁", "ok");
+            return;
+          }
+
+          cryptoKey = await deriveKey(secret, meta.salt);
+
+          await crypto.subtle.decrypt(
+            {
+              name: "AES-GCM",
+              iv: b64ToBytes(meta.verifierIv)
+            },
+            cryptoKey,
+            b64ToBytes(meta.verifierData)
+          );
+
+          unlocked = true;
+          $("unlockCard").classList.add("hidden");
+          $("mainApp").classList.remove("hidden");
+          setStatus("formStatus", "已解锁", "ok");
+
+          await renderEntries(await getAllEntries(), "全部条目");
+        } catch (e) {
+          console.error(e);
+          cryptoKey = null;
+          unlocked = false;
+          setStatus("unlockStatus", "图案错误，或数据已损坏", "err");
+        }
+      }
+
+      function clearPatternVisual() {
+        currentPattern = [];
+
+        document.querySelectorAll(".pattern-dot").forEach((dot) => {
+          dot.classList.remove("active");
+        });
+
+        drawPatternLines();
+      }
+
+      function drawPatternLines() {
+        const svg = $("patternSvg");
+        if (!svg) return;
+
+        svg.innerHTML = "";
+
+        const area = $("patternArea");
+        if (!area) return;
+
+        const areaRect = area.getBoundingClientRect();
+
+        const centers = currentPattern.map((n) => {
+          const dot = document.querySelector(
+            `.pattern-dot[data-dot="${n}"]`
+          );
+
+          const r = dot.getBoundingClientRect();
+
+          return {
+            x: r.left - areaRect.left + r.width / 2,
+            y: r.top - areaRect.top + r.height / 2
+          };
+        });
+
+        for (let i = 1; i < centers.length; i++) {
+          const a = centers[i - 1];
+          const b = centers[i];
+
+          const line = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "line"
+          );
+
+          line.setAttribute("x1", a.x);
+          line.setAttribute("y1", a.y);
+          line.setAttribute("x2", b.x);
+          line.setAttribute("y2", b.y);
+          line.setAttribute("stroke", "#60a5fa");
+          line.setAttribute("stroke-width", "8");
+          line.setAttribute("stroke-linecap", "round");
+          line.setAttribute("opacity", ".9");
+
+          svg.appendChild(line);
+        }
+      }
+      function addPatternDotFromPoint(clientX, clientY) {
+        const dots = Array.from(document.querySelectorAll(".pattern-dot"));
+
+        for (const dot of dots) {
+          const r = dot.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const distance = Math.hypot(clientX - cx, clientY - cy);
+
+          if (distance <= r.width * 0.8) {
+            const n = dot.dataset.dot;
+
+            if (!currentPattern.includes(n)) {
+              currentPattern.push(n);
+              dot.classList.add("active");
+              drawPatternLines();
+              setStatus(
+                "unlockStatus",
+                `已选择 ${currentPattern.length} 个点，完成后点“确认图案”`
+              );
+            }
+
+            break;
+          }
+        }
+      }
+
+      function addPatternDotByNumber(n) {
+        n = String(n);
+
+        if (currentPattern.includes(n)) {
+          return;
+        }
+
+        currentPattern.push(n);
+
+        const dot = document.querySelector(`.pattern-dot[data-dot="${n}"]`);
+
+        if (dot) {
+          dot.classList.add("active");
+        }
+
+        drawPatternLines();
+
+        setStatus(
+          "unlockStatus",
+          `已选择 ${currentPattern.length} 个点，完成后点“确认图案”`
+        );
+      }
+
+      async function finishPattern() {
+        if (!currentPattern.length) {
+          setStatus("unlockStatus", "请先选择九宫格图案", "err");
+          return;
+        }
+
+        if (currentPattern.length < 4) {
+          setStatus("unlockStatus", "图案太短，至少连接 4 个点", "err");
+          setTimeout(clearPatternVisual, 450);
+          return;
+        }
+
+        const secret = currentPattern.join("-");
+        const meta = await idbGet(META_STORE, "security");
+
+        if (!meta) {
+          if (!pendingPattern) {
+            pendingPattern = secret;
+            setStatus("unlockStatus", "请再画一次相同图案确认", "ok");
+            setTimeout(clearPatternVisual, 450);
+            return;
+          }
+
+          if (pendingPattern !== secret) {
+            pendingPattern = null;
+            setStatus("unlockStatus", "两次图案不一致，请重新设置", "err");
+            setTimeout(clearPatternVisual, 450);
+            return;
+          }
+        }
+
+        await setupOrUnlock(secret);
+        pendingPattern = null;
+        setTimeout(clearPatternVisual, 250);
+      }
+
+      function getClientPoint(ev) {
+        if (ev.touches && ev.touches.length) {
+          return {
+            x: ev.touches[0].clientX,
+            y: ev.touches[0].clientY
+          };
+        }
+
+        if (ev.changedTouches && ev.changedTouches.length) {
+          return {
+            x: ev.changedTouches[0].clientX,
+            y: ev.changedTouches[0].clientY
+          };
+        }
+
+        return {
+          x: ev.clientX,
+          y: ev.clientY
+        };
+      }
+
+      function startPattern(ev) {
+        if (ev.target && ev.target.closest && ev.target.closest(".pattern-dot")) {
+          return;
+        }
+
+        if (ev.preventDefault) {
+          ev.preventDefault();
+        }
+
+        drawingPattern = true;
+        clearPatternVisual();
+        setStatus("unlockStatus", "正在绘制图案...");
+
+        const p = getClientPoint(ev);
+        addPatternDotFromPoint(p.x, p.y);
+      }
+
+      function movePattern(ev) {
+        if (!drawingPattern) {
+          return;
+        }
+
+        if (ev.preventDefault) {
+          ev.preventDefault();
+        }
+
+        const p = getClientPoint(ev);
+        addPatternDotFromPoint(p.x, p.y);
+      }
+
+      async function endPattern(ev) {
+        if (!drawingPattern) {
+          return;
+        }
+
+        if (ev.preventDefault) {
+          ev.preventDefault();
+        }
+
+        drawingPattern = false;
+        lastPatternEndAt = Date.now();
+
+        const p = getClientPoint(ev);
+        addPatternDotFromPoint(p.x, p.y);
+
+        await finishPattern();
+      }
+
+      function bindPatternInput() {
+        const area = $("patternArea");
+        if (!area) return;
+
+        area.addEventListener("pointerdown", startPattern);
+        area.addEventListener("pointermove", movePattern);
+        area.addEventListener("pointerup", endPattern);
+        area.addEventListener("pointercancel", () => {
+          drawingPattern = false;
+          setTimeout(clearPatternVisual, 300);
+        });
+
+        area.addEventListener("touchstart", startPattern, {
+          passive: false
+        });
+
+        area.addEventListener("touchmove", movePattern, {
+          passive: false
+        });
+
+        area.addEventListener("touchend", endPattern, {
+          passive: false
+        });
+
+        area.addEventListener(
+          "touchcancel",
+          () => {
+            drawingPattern = false;
+            setTimeout(clearPatternVisual, 300);
+          },
+          {
+            passive: false
+          }
+        );
+
+        area.addEventListener("mousedown", startPattern);
+        window.addEventListener("mousemove", movePattern);
+        window.addEventListener("mouseup", endPattern);
+
+        document.querySelectorAll(".pattern-dot").forEach((dot) => {
+          dot.addEventListener("pointerdown", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            addPatternDotByNumber(dot.dataset.dot);
+          });
+
+          dot.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            if (Date.now() - lastPatternEndAt < 250) {
+              return;
+            }
+
+            addPatternDotByNumber(dot.dataset.dot);
+          });
+
+          dot.addEventListener(
+            "touchstart",
+            (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              addPatternDotByNumber(dot.dataset.dot);
+            },
+            {
+              passive: false
+            }
+          );
+        });
+      }
+
+      function lock() {
+        cryptoKey = null;
+        unlocked = false;
+        pendingPattern = null;
+        clearPatternVisual();
+
+        $("unlockCard").classList.remove("hidden");
+        $("mainApp").classList.add("hidden");
+        $("resultList").innerHTML = "";
+
+        clearInputs();
+        setStatus("unlockStatus", "已锁定");
+      }
+
+      function readForm() {
+        const obj = {};
+
+        fields.forEach((f) => {
+          obj[f] = $(f).value.trim();
+        });
+
+        return obj;
+      }
+
+      function fillForm(entry) {
+        fields.forEach((f) => {
+          $(f).value = entry[f] || "";
+        });
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth"
+        });
+      }
+
+      function clearInputs() {
+        fields.forEach((f) => {
+          $(f).value = "";
+        });
+      }
+
+      async function getAllRows() {
+        return await idbAll(STORE);
+      }
+
+      async function getAllEntries() {
+        const rows = await getAllRows();
+        const out = [];
+
+        for (const row of rows) {
+          try {
+            const entry = await decryptObject(row);
+
+            out.push({
+              ...entry,
+              id: row.id,
+              updatedAt: row.updatedAt
+            });
+          } catch (e) {
+            console.warn("无法解密记录", row.id, e);
+          }
+        }
+
+        out.sort((a, b) => {
+          return String(a.name || "").localeCompare(
+            String(b.name || ""),
+            "zh-Hans-CN"
+          );
+        });
+
+        return out;
+      }
+
+      async function findByName(name) {
+        const entries = await getAllEntries();
+
+        return entries.find((e) => String(e.name || "") === name);
+      }
+
+      async function addEntry() {
+        if (!unlocked) return;
+
+        const entry = readForm();
+
+        if (!entry.name) {
+          setStatus("formStatus", "名称不能为空", "err");
+          return;
+        }
+
+        if (await findByName(entry.name)) {
+          setStatus("formStatus", `名称已存在：${entry.name}`, "err");
+          return;
+        }
+
+        const encrypted = await encryptObject(entry);
+
+        await idbPut(STORE, {
+          id: uuid(),
+          ...encrypted,
+          updatedAt: new Date().toISOString()
+        });
+
+        clearInputs();
+        setStatus("formStatus", "已成功录入", "ok");
+        await renderEntries(await getAllEntries(), "全部条目");
+      }
+
+      async function updateEntry() {
+        if (!unlocked) return;
+
+        const entry = readForm();
+
+        if (!entry.name) {
+          setStatus("formStatus", "名称不能为空", "err");
+          return;
+        }
+
+        const old = await findByName(entry.name);
+
+        if (!old) {
+          setStatus("formStatus", "找不到该条目", "err");
+          return;
+        }
+
+        const encrypted = await encryptObject(entry);
+
+        await idbPut(STORE, {
+          id: old.id,
+          ...encrypted,
+          updatedAt: new Date().toISOString()
+        });
+
+        clearInputs();
+        setStatus("formStatus", "成功更新", "ok");
+        await renderEntries(await getAllEntries(), "全部条目");
+      }
+
+      async function deleteEntryByName(nameFromButton) {
+        if (!unlocked) return;
+
+        const name = nameFromButton || $("name").value.trim();
+
+        if (!name) {
+          setStatus("formStatus", "名称不能为空", "err");
+          return;
+        }
+
+        const old = await findByName(name);
+
+        if (!old) {
+          setStatus("formStatus", "找不到该条目", "err");
+          return;
+        }
+
+        const ok = await confirmDialog(
+          "确认删除",
+          `确定删除「${name}」吗？此操作不可恢复。`
+        );
+
+        if (!ok) return;
+
+        await idbDelete(STORE, old.id);
+
+        clearInputs();
+        setStatus("formStatus", "已删除", "ok");
+        await renderEntries(await getAllEntries(), "全部条目");
+      }
+
+      async function searchEntries() {
+        const q = $("search").value.trim().toLowerCase();
+
+        if (!q) {
+          setStatus("listStatus", "请输入要搜索的名称", "err");
+          return;
+        }
+
+        const entries = await getAllEntries();
+
+        const found = entries.filter((e) => {
+          return String(e.name || "").toLowerCase().includes(q);
+        });
+
+        await renderEntries(found, `搜索结果：${q}`);
+      }
+
+      function escapeHTML(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => {
+          return {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+          }[c];
+        });
+      }
+
+      function maskPassword(s) {
+        if (!s) return "";
+
+        return "•".repeat(
+          Math.min(10, Math.max(6, String(s).length))
+        );
+      }
+
+      async function copyText(text, label = "内容") {
+        try {
+          await navigator.clipboard.writeText(text || "");
+          setStatus("listStatus", `${label}已复制`, "ok");
+        } catch (e) {
+          setStatus("listStatus", "复制失败，可能是浏览器权限限制", "err");
+        }
+      }
+
+      async function renderEntries(entries, title) {
+        const box = $("resultList");
+        box.innerHTML = "";
+
+        setStatus(
+          "listStatus",
+          `${title || "结果"}：${entries.length} 条`,
+          entries.length ? "ok" : ""
+        );
+
+        if (!entries.length) {
+          return;
+        }
+
+        entries.forEach((entry) => {
+          const div = document.createElement("div");
+          div.className = "item";
+
+          div.innerHTML = `
+            <div class="item-head">
+              <div>
+                <div class="item-title">${escapeHTML(entry.name)}</div>
+                <div class="item-sub">账号：${escapeHTML(entry.account || "")}</div>
+              </div>
+              <button class="small ghost" data-action="open">详情</button>
+            </div>
+
+            <div class="item-detail">
+              <div class="kv"><b>名称</b><span>${escapeHTML(entry.name)}</span></div>
+              <div class="kv"><b>账号</b><span>${escapeHTML(entry.account)}</span></div>
+              <div class="kv"><b>密码</b><span data-password="masked">${escapeHTML(maskPassword(entry.password))}</span></div>
+              <div class="kv"><b>手机号</b><span>${escapeHTML(entry.phone)}</span></div>
+              <div class="kv"><b>邮箱</b><span>${escapeHTML(entry.email)}</span></div>
+              <div class="kv"><b>备注</b><span>${escapeHTML(entry.remark)}</span></div>
+
+              <div class="item-buttons">
+                <button class="small ok" data-action="edit">填入修改</button>
+                <button class="small ghost" data-action="copyAccount">复制账号</button>
+                <button class="small ghost" data-action="copyPassword">复制密码</button>
+                <button class="small ghost" data-action="showPassword">显示密码</button>
+                <button class="small danger" data-action="delete">删除</button>
+              </div>
+            </div>
+          `;
+
+          div.addEventListener("click", async (ev) => {
+            const btn = ev.target.closest("button");
+
+            if (!btn) {
+              return;
+            }
+
+            const action = btn.dataset.action;
+
+            if (action === "open") {
+              div.classList.toggle("open");
+            }
+
+            if (action === "edit") {
+              fillForm(entry);
+            }
+
+            if (action === "copyAccount") {
+              await copyText(entry.account, "账号");
+            }
+
+            if (action === "copyPassword") {
+              await copyText(entry.password, "密码");
+            }
+
+            if (action === "showPassword") {
+              const span = div.querySelector("[data-password]");
+              const showing = span.dataset.password === "plain";
+
+              span.textContent = showing
+                ? maskPassword(entry.password)
+                : entry.password || "";
+
+              span.dataset.password = showing ? "masked" : "plain";
+              btn.textContent = showing ? "显示密码" : "隐藏密码";
+            }
+
+            if (action === "delete") {
+              await deleteEntryByName(entry.name);
+            }
+          });
+
+          box.appendChild(div);
+        });
+      }
+      async function importFromExcelFile(file) {
+        if (!window.XLSX) {
+          setStatus(
+            "listStatus",
+            "Excel 组件未加载。需要联网加载 SheetJS，或改成内置离线版。",
+            "err"
+          );
+          return;
+        }
+
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, {
+          type: "array"
+        });
+
+        const ws = wb.Sheets[wb.SheetNames[0]];
+
+        const rows = XLSX.utils.sheet_to_json(ws, {
+          header: 1,
+          defval: ""
+        });
+
+        const entries = [];
+
+        for (let i = 1; i < rows.length; i++) {
+          const [
+            name,
+            account,
+            password,
+            phone,
+            email,
+            remark
+          ] = rows[i];
+
+          if (!String(name || "").trim()) {
+            continue;
+          }
+
+          entries.push({
+            name: String(name || "").trim(),
+            account: String(account || "").trim(),
+            password: String(password || "").trim(),
+            phone: String(phone || "").trim(),
+            email: String(email || "").trim(),
+            remark: String(remark || "").trim()
+          });
+        }
+
+        for (const entry of entries) {
+          if (await findByName(entry.name)) {
+            setStatus(
+              "listStatus",
+              `名称已存在：${entry.name}，导入已停止`,
+              "err"
+            );
+            return;
+          }
+        }
+
+        for (const entry of entries) {
+          const encrypted = await encryptObject(entry);
+
+          await idbPut(STORE, {
+            id: uuid(),
+            ...encrypted,
+            updatedAt: new Date().toISOString()
+          });
+        }
+
+        setStatus(
+          "listStatus",
+          `数据已成功导入：${entries.length} 条`,
+          "ok"
+        );
+
+        await renderEntries(await getAllEntries(), "全部条目");
+      }
+
+      async function importFromSqliteDbFile(file) {
+        if (!window.initSqlJs) {
+          setStatus(
+            "listStatus",
+            "SQLite 组件未加载。需要联网加载 sql.js，或把 sql-wasm.js/sql-wasm.wasm 放到本地。",
+            "err"
+          );
+          return;
+        }
+
+        try {
+          setStatus("listStatus", "正在读取原 DB 文件...");
+
+          const SQL = await initSqlJs({
+            locateFile: (filename) => {
+              return `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${filename}`;
+            }
+          });
+
+          const buf = await file.arrayBuffer();
+          const sqlite = new SQL.Database(new Uint8Array(buf));
+
+          const entries = [];
+          let stmt;
+
+          try {
+            stmt = sqlite.prepare(
+              "SELECT name, account, password, phone, email, remark FROM passwords"
+            );
+          } catch (e) {
+            sqlite.close();
+
+            setStatus(
+              "listStatus",
+              "DB 中没有找到 passwords 表，或字段不是 name/account/password/phone/email/remark",
+              "err"
+            );
+            return;
+          }
+
+          while (stmt.step()) {
+            const row = stmt.getAsObject();
+
+            if (!String(row.name || "").trim()) {
+              continue;
+            }
+
+            entries.push({
+              name: String(row.name || "").trim(),
+              account: String(row.account ?? "").trim(),
+              password: String(row.password ?? "").trim(),
+              phone: String(row.phone ?? "").trim(),
+              email: String(row.email ?? "").trim(),
+              remark: String(row.remark ?? "").trim()
+            });
+          }
+
+          stmt.free();
+          sqlite.close();
+
+          for (const entry of entries) {
+            if (await findByName(entry.name)) {
+              setStatus(
+                "listStatus",
+                `名称已存在：${entry.name}，DB 导入已停止`,
+                "err"
+              );
+              return;
+            }
+          }
+
+          for (const entry of entries) {
+            const encrypted = await encryptObject(entry);
+
+            await idbPut(STORE, {
+              id: uuid(),
+              ...encrypted,
+              updatedAt: new Date().toISOString()
+            });
+          }
+
+          setStatus(
+            "listStatus",
+            `原 DB 已成功导入：${entries.length} 条`,
+            "ok"
+          );
+
+          await renderEntries(await getAllEntries(), "全部条目");
+        } catch (e) {
+          console.error(e);
+
+          setStatus(
+            "listStatus",
+            "DB 导入失败：文件可能不是有效 SQLite 数据库，或浏览器阻止了组件加载",
+            "err"
+          );
+        }
+      }
+
+      async function exportToExcel() {
+        if (!window.XLSX) {
+          setStatus(
+            "listStatus",
+            "Excel 组件未加载。需要联网加载 SheetJS，或改成内置离线版。你可以先用 CSV 导出。",
+            "err"
+          );
+          return;
+        }
+
+        const entries = await getAllEntries();
+
+        const data = [
+          ["名称", "账号", "密码", "手机号", "邮箱", "备注"]
+        ];
+
+        entries.forEach((e) => {
+          data.push([
+            e.name,
+            e.account,
+            e.password,
+            e.phone,
+            e.email,
+            e.remark
+          ]);
+        });
+
+        const ws = XLSX.utils.aoa_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+
+        XLSX.utils.book_append_sheet(wb, ws, "passwords");
+
+        XLSX.writeFile(
+          wb,
+          `passwords_export_${new Date().toISOString().slice(0, 10)}.xlsx`
+        );
+
+        setStatus(
+          "listStatus",
+          "已导出 Excel。注意：Excel 内是明文，请妥善保存。",
+          "ok"
+        );
+      }
+
+      function parseCSV(text) {
+        const rows = [];
+        let row = [];
+        let cell = "";
+        let inQuotes = false;
+
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          const next = text[i + 1];
+          const code = ch.charCodeAt(0);
+
+          if (ch === '"' && inQuotes && next === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === "," && !inQuotes) {
+            row.push(cell);
+            cell = "";
+          } else if ((code === 10 || code === 13) && !inQuotes) {
+            if (code === 13 && next && next.charCodeAt(0) === 10) {
+              i++;
+            }
+
+            row.push(cell);
+
+            if (row.some((v) => String(v).trim() !== "")) {
+              rows.push(row);
+            }
+
+            row = [];
+            cell = "";
+          } else {
+            cell += ch;
+          }
+        }
+
+        row.push(cell);
+
+        if (row.some((v) => String(v).trim() !== "")) {
+          rows.push(row);
+        }
+
+        return rows;
+      }
+
+      function csvEscape(value) {
+        const s = String(value ?? "");
+
+        if (/[",\n\r]/.test(s)) {
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+
+        return s;
+      }
+
+      async function importFromCsvFile(file) {
+        const text = await file.text();
+        const rows = parseCSV(text);
+
+        const dataRows =
+          rows[0] && rows[0][0] && rows[0][0].includes("名称")
+            ? rows.slice(1)
+            : rows;
+
+        const entries = [];
+
+        for (const row of dataRows) {
+          const [
+            name,
+            account,
+            password,
+            phone,
+            email,
+            remark
+          ] = row;
+
+          if (!String(name || "").trim()) {
+            continue;
+          }
+
+          entries.push({
+            name: String(name || "").trim(),
+            account: String(account || "").trim(),
+            password: String(password || "").trim(),
+            phone: String(phone || "").trim(),
+            email: String(email || "").trim(),
+            remark: String(remark || "").trim()
+          });
+        }
+
+        for (const entry of entries) {
+          if (await findByName(entry.name)) {
+            setStatus(
+              "listStatus",
+              `名称已存在：${entry.name}，导入已停止`,
+              "err"
+            );
+            return;
+          }
+        }
+
+        for (const entry of entries) {
+          const encrypted = await encryptObject(entry);
+
+          await idbPut(STORE, {
+            id: uuid(),
+            ...encrypted,
+            updatedAt: new Date().toISOString()
+          });
+        }
+
+        setStatus(
+          "listStatus",
+          `CSV 数据已成功导入：${entries.length} 条`,
+          "ok"
+        );
+
+        await renderEntries(await getAllEntries(), "全部条目");
+      }
+
+      async function exportToCsv() {
+        const entries = await getAllEntries();
+
+        const rows = [
+          ["名称", "账号", "密码", "手机号", "邮箱", "备注"]
+        ];
+
+        entries.forEach((e) => {
+          rows.push([
+            e.name,
+            e.account,
+            e.password,
+            e.phone,
+            e.email,
+            e.remark
+          ]);
+        });
+
+        const bom = String.fromCharCode(0xfeff);
+        const newline = String.fromCharCode(13, 10);
+
+        const csv =
+          bom +
+          rows
+            .map((row) => {
+              return row.map(csvEscape).join(",");
+            })
+            .join(newline);
+
+        const blob = new Blob([csv], {
+          type: "text/csv;charset=utf-8"
+        });
+
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `passwords_export_${new Date()
+          .toISOString()
+          .slice(0, 10)}.csv`;
+
+        a.click();
+
+        URL.revokeObjectURL(a.href);
+
+        setStatus(
+          "listStatus",
+          "已导出 CSV。注意：CSV 内是明文，请妥善保存。",
+          "ok"
+        );
+      }
+
+      async function exportEncryptedBackup() {
+        const rows = await getAllRows();
+        const meta = await idbGet(META_STORE, "security");
+
+        const payload = {
+          app: "local_password_manager_secure",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          meta: meta,
+          rows: rows
+        };
+
+        const blob = new Blob([JSON.stringify(payload, null, 2)], {
+          type: "application/json"
+        });
+
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `passwords_encrypted_backup_${new Date()
+          .toISOString()
+          .slice(0, 10)}.json`;
+
+        a.click();
+
+        URL.revokeObjectURL(a.href);
+
+        setStatus("listStatus", "已导出加密备份 JSON", "ok");
+      }
+
+      async function importEncryptedBackup(file) {
+        const ok = await confirmDialog(
+          "导入加密备份",
+          "导入备份会覆盖当前本机数据。请确认备份对应的九宫格图案你还记得。"
+        );
+
+        if (!ok) {
+          return;
+        }
+
+        const text = await file.text();
+        const payload = JSON.parse(text);
+
+        if (
+          !payload ||
+          payload.app !== "local_password_manager_secure" ||
+          !payload.meta ||
+          !Array.isArray(payload.rows)
+        ) {
+          setStatus("listStatus", "备份文件格式不正确", "err");
+          return;
+        }
+
+        await idbClear(STORE);
+        await idbClear(META_STORE);
+
+        await idbPut(META_STORE, payload.meta);
+
+        for (const row of payload.rows) {
+          await idbPut(STORE, row);
+        }
+
+        setStatus(
+          "listStatus",
+          "加密备份已导入。请用该备份原来的九宫格图案重新解锁。",
+          "ok"
+        );
+
+        lock();
+      }
+
+      function confirmDialog(title, text) {
+        return new Promise((resolve) => {
+          $("confirmTitle").textContent = title;
+          $("confirmText").textContent = text;
+          $("confirmMask").classList.add("show");
+
+          const cleanup = (val) => {
+            $("confirmMask").classList.remove("show");
+            $("confirmOk").onclick = null;
+            $("confirmCancel").onclick = null;
+            resolve(val);
+          };
+
+          $("confirmOk").onclick = () => cleanup(true);
+          $("confirmCancel").onclick = () => cleanup(false);
+        });
+      }
+
+      async function resetAllData() {
+        const ok = await confirmDialog(
+          "清空本机数据",
+          "确定清空当前浏览器里的所有密码数据吗？此操作不可恢复。"
+        );
+
+        if (!ok) {
+          return;
+        }
+
+        await idbClear(STORE);
+        await idbClear(META_STORE);
+
+        cryptoKey = null;
+        unlocked = false;
+        pendingPattern = null;
+
+        clearPatternVisual();
+
+        $("unlockTitle").textContent = "首次设置九宫格图案";
+        $("patternHint").textContent =
+          "首次使用：点选或滑动连接至少 4 个点，重复一次确认。";
+
+        setStatus("unlockStatus", "本机数据已清空，可以重新初始化", "ok");
+      }
+
+      function bindEvents() {
+        $("unlockBtn").addEventListener("click", finishPattern);
+
+        $("clearPatternBtn").addEventListener("click", () => {
+          pendingPattern = null;
+          clearPatternVisual();
+          setStatus("unlockStatus", "请重新画图案");
+        });
+
+        $("resetBtn").addEventListener("click", resetAllData);
+        $("lockBtn").addEventListener("click", lock);
+
+        $("addBtn").addEventListener("click", addEntry);
+        $("updateBtn").addEventListener("click", updateEntry);
+
+        $("deleteBtn").addEventListener("click", () => {
+          deleteEntryByName();
+        });
+
+        $("clearBtn").addEventListener("click", () => {
+          clearInputs();
+          setStatus("formStatus", "已清空输入");
+        });
+
+        $("searchBtn").addEventListener("click", searchEntries);
+
+        $("search").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            searchEntries();
+          }
+        });
+
+        $("viewAllBtn").addEventListener("click", async () => {
+          await renderEntries(await getAllEntries(), "全部条目");
+        });
+
+        $("importExcelBtn").addEventListener("click", () => {
+          $("excelFile").click();
+        });
+
+        $("excelFile").addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          e.target.value = "";
+
+          if (file) {
+            await importFromExcelFile(file);
+          }
+        });
+
+        $("importDbBtn").addEventListener("click", () => {
+          $("dbFile").click();
+        });
+
+        $("dbFile").addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          e.target.value = "";
+
+          if (file) {
+            await importFromSqliteDbFile(file);
+          }
+        });
+
+        $("importCsvBtn").addEventListener("click", () => {
+          $("csvFile").click();
+        });
+
+        $("csvFile").addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          e.target.value = "";
+
+          if (file) {
+            await importFromCsvFile(file);
+          }
+        });
+
+        $("exportExcelBtn").addEventListener("click", exportToExcel);
+        $("exportCsvBtn").addEventListener("click", exportToCsv);
+        $("exportBackupBtn").addEventListener("click", exportEncryptedBackup);
+
+        $("importBackupBtn").addEventListener("click", () => {
+          $("backupFile").click();
+        });
+
+        $("backupFile").addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          e.target.value = "";
+
+          if (file) {
+            await importEncryptedBackup(file);
+          }
+        });
+
+        $("togglePassword").addEventListener("click", () => {
+          const input = $("password");
+          const show = input.type === "password";
+
+          input.type = show ? "text" : "password";
+          $("togglePassword").textContent = show ? "隐藏" : "显示";
+        });
+      }
+
+      async function init() {
+        if (!window.isSecureContext || !crypto || !crypto.subtle || !window.indexedDB) {
+          $("cryptoWarning").classList.remove("hidden");
+        }
+
+        db = await openDB();
+
+        const meta = await idbGet(META_STORE, "security");
+
+        $("unlockTitle").textContent = meta
+          ? "九宫格解锁"
+          : "首次设置九宫格图案";
+
+        $("patternHint").textContent = meta
+          ? "点选或滑动连接你设置过的图案。"
+          : "首次使用：点选或滑动连接至少 4 个点，重复一次确认。";
+
+        bindEvents();
+        bindPatternInput();
+      }
+
+      init().catch((err) => {
+        console.error(err);
+        alert("初始化失败：" + err.message);
+      });
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch((err) => {
+            console.warn("Service Worker 注册失败：", err);
+          });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
